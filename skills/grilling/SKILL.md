@@ -21,7 +21,9 @@ Format a round like so:
 ➡️ <your recommended answer>
 ```
 
-Word each question so "yes" accepts your recommended answer.
+The `Q1`/`Q2` example above is only a format illustration: expand each round to cover every independent decision in the current frontier (typically 2–5 questions, never anchored to 2).
+
+When a decision is genuinely binary, word the question so "yes" accepts your recommended answer; for multi-way choices, list every genuinely distinct viable option (`A` / `B` / `C` ...) rather than forcing a false yes/no or binary split.
 
 Each round the user answers reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another question still open in this round belongs to a _later_ round, not this one.
 
@@ -35,5 +37,5 @@ When grilling a software requirement, PRD, or technical design:
 
 - **Align the panorama first**: Before drilling into edge cases, walk one concrete actor through **before → after** so both sides share the same mental model.
 - **Settle tolerances before mechanisms**: Lock down business tolerances (acceptable delay or brief inconsistency, hard money/state invariants, and process steps that can be cut or simplified) *before* branching into technical implementations.
-- **Keep rounds focused (≤ 3–5 decisions)**: Answer verifiable codebase, log, or doc facts yourself first; put only genuine user trade-offs in the frontier. For technical forks, include a 1-sentence plain example, your strong recommendation, and the trade-off cost. In Chinese output, label examples as `示例` (never `白话示例`) and choices directly as `A` / `B` (never `备选 A` / `备选 B`). Output each round directly in plain chat text and wait for the user's reply — **never call `ask_question` or interactive multiple-choice popups**.
+- **Keep rounds focused (≤ 3–5 decisions)**: Answer verifiable codebase, log, or doc facts yourself first; put only genuine user trade-offs in the frontier. For technical forks, include a 1-sentence plain example, your strong recommendation, and the trade-off cost. In Chinese output, label examples as `示例` (never `白话示例`) and choices directly as `A` / `B` / `C` ... (list every genuinely distinct viable option—2, 3, or more; never artificially force binary A/B or invent weak filler options; never use `备选 A` / `备选 B`). Output each round directly in plain chat text and wait for the user's reply — **never call `ask_question` or interactive multiple-choice popups**.
 - **Push back on bloat**: Challenge requirements or instincts that introduce disproportionate complexity, dual-write debt, or weak ROI instead of rubber-stamping them.
