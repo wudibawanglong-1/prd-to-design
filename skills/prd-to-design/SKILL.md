@@ -9,26 +9,26 @@ metadata:
 
 # PRD 到技术方案端到端 SOP（`prd-to-design`）
 
-定位为 `/orchestrator` 的**前半段孪生编排协议**：全程**只读代码仓与线上环境、不开 worktree、不改业务代码**，保持 100% 独立（无任何外部状态库/多维表格写入耦合）。本文件只管阶段流转、角色分工、文件总线、复杂度熔断与封板闸门；具体细则归属下游 Skill（`grilling`、`codebase-design`、`design-doc-impl`、`design-doc-spec`）。
+定位为 `/orchestrator` 的**前半段孪生协议**：全程**只读仓库与线上、不开 worktree、不改代码**，100% 独立（无外部台账耦合）。本文件只管阶段流转、分工、冻结总线、熔断与闸门；细则归属下游 Skill（`grilling`、`codebase-design`、`design-doc-impl`、`design-doc-spec`）。
 
 ## 角色与生命周期
 
 | 角色 | 默认执行器 | 核心职责与生命周期 |
 |---|---|---|
-| **主控（当前会话）** | 当前会话 | 串联阶段、主持澄清、呈交拍板单、ROI 与复杂度熔断裁决、维护 `/tmp/p2d-<id>/STATE.md` 与 `@worker` 路由（不亲读大段 XML/全文/PNG） |
-| **`intake`（按需）** | Swarm 干净 worker / 子 Agent | 长 PRD/多文档摸底：落 `prd-digest.md`（保留删除线与变更口径），回 ≤15 行速览，**用完即 `kill`** |
-| **`researcher`** | `/gpt`（直调 `run_gpt.sh`） | Phase 0 现状/量级摸底 + Phase 2→3 拍板落点定向排雷 + 随叫随派：源码调用链、存量旁路与线上只读核实，落 `baseline.md` / `pre-impl-hazards.md` |
-| **`griller-gpt`** | `/gpt`（独立只读会话） | Phase 1 用户触发 `grilling` 后后台并行启动，构建设计树挖资金/状态/并发/存量盲区，落 `grill-gpt.md`，随拍板 `--resume` |
-| **`designer-agy`** | Swarm 短命 worker（无 Swarm 走 `/agy`） | Phase 2 争议模块盲出（`draft-agy.md`）、1 轮互评与**整链最小方案对照**；**Phase 2 锁定即 `kill`，严禁复用进 Phase 4** |
-| **`impl-writer`** | Swarm **干净新开（严禁 `fork`）** | Phase 3 仅读冻结文件总线执行 `design-doc-impl`（落 5 块纯契约 `impl.md`、自查、写飞书回读，跳过内置独立复核）；Phase 4 唤醒改稿（大改/熔断则换干净实例），结项 `kill` |
-| **`reviewer-gpt` + `reviewer-agy`** | `/gpt` 新干净会话（R1 与契约大改 R2 默认 `--effort high`） + Swarm 干净新开（**严禁 `fork`**；无 Swarm 走 `/agy`） | Phase 4 **100% 干净上下文异构双审**：聚焦**外部契约、DB/索引、并发/事务不变量与依赖装配**；详报落 `review-gpt.md` / `review-agy.md`，结项 `kill` |
-| **`spec-writer`** | Swarm 干净新开（**严禁 `fork`**）/ 子 Agent | Phase 5 依据封板 SSOT（记录来源 `revision_id`）执行 `design-doc-spec`，交付后 `waiting` 供打磨期重渲，结项 `kill` |
+| **主控** | 当前会话 | 串联阶段、澄清拍板、ROI/熔断裁决、维护 `/tmp/p2d-<id>/STATE.md` 与 `@worker` 路由（不亲读大段原文/PNG） |
+| **`intake`（按需）** | Swarm 干净 worker / 子 Agent | 长 PRD/多文档摸底落 `prd-digest.md`（保留删除线与变更口径），回 ≤15 行速览，**用完即 `kill`** |
+| **`researcher`** | `/gpt`（直调 `run_gpt.sh`） | Phase 0 现状/量级摸底 + Phase 2→3 定向排雷 + 随叫随派；stdout / `result_file` 输出，由主控转存 `baseline.md` / `pre-impl-hazards.md` |
+| **`griller-gpt`** | `/gpt`（独立只读） | Phase 1 触发 `grilling` 后并行建设计树挖资金/状态/并发/存量盲区（stdout 由主控存 `grill-gpt.md`），随拍板 `--resume` |
+| **`designer-agy`** | Swarm 短命 worker（无则 `/agy`） | Phase 2 争议模块盲出（`draft-agy.md`）、1 轮互评与**整链最小方案对照**；**锁定即 `kill`，禁复用进 Phase 4** |
+| **`impl-writer`** | Swarm **干净新开（禁 `fork`）** | Phase 3 仅读冻结总线落 5 块纯契约 `impl.md`、自查、写飞书回读（跳过内置复核）；Phase 4 改稿（大改/熔断换干净实例），结项 `kill` |
+| **`reviewer-gpt` + `reviewer-agy`** | `/gpt` 干净新开（R1/契约大改 R2 默认 `--effort high`）+ Swarm 干净新开（**禁 `fork`**；无则 `/agy`） | Phase 4 **干净上下文异构双审**：聚焦外部契约、DB/索引、并发/事务不变量与依赖装配（详报存 `review-*.md`），结项 `kill` |
+| **`spec-writer`** | Swarm 干净新开（**禁 `fork`**）/ 子 Agent | Phase 5 按封板 SSOT（记 `revision_id`）生成评审稿，交付后 `waiting` 供重渲，结项 `kill` |
 
 > **四条硬红线**：
-> 1. **建盘与冻结文件总线**：标准/重型且宿主支持 `swarm` 时，Phase 0 首步调 `swarm(action="title")`（worker 一律 `workspace: "inherit"` 只读）。固定在 `/tmp/p2d-<id>/` 维护冻结事实源：`STATE.md`（≤25 行进度、锁定 `<target-ref>@<commit>` 与飞书版本）、`prd-digest.md`、`baseline.md`、`decisions.md`、`architecture.md`、`pre-impl-hazards.md`（按需）；任何重新拍板或改硬契约后，先同步刷新受影响冻结文件再派下游；各角色仅回报 ≤15 行摘要。
-> 2. **异构直调不套壳**：`/gpt` 角色直走 `run_gpt.sh`；Phase 2 盲出交卷前不贴公共留言板防泄题。
-> 3. **全下游严格隔离**：`designer-agy` 锁定即 `kill`；Phase 3 `impl-writer`、Phase 4 双审与 Phase 5 `spec-writer` 一律**干净新开（严禁 `fork` 脏历史）**，只读冻结文件总线。
-> 4. **人工闸门与主权边界**：Phase 1（`grilling`）、Phase 3（`design-doc-impl`）、Phase 5（`design-doc-spec`）须等用户手动触发，Phase 4 实施稿落盘后自动触发；**改变业务范围、资金底线、人工责任或关键架构选型的简化必须交用户拍板，主控不得越权静默裁撤**；短命 worker 用完即 `kill`，常驻 worker 阶段间 `waiting`，结项统一 `kill`。
+> 1. **冻结文件总线**：标准/重型支持 `swarm` 时，Phase 0 首步 `swarm(action="title")`（worker 一律 `workspace: "inherit"` 只读）。固定在 `/tmp/p2d-<id>/` 维护：`STATE.md`（≤25 行、锁 `<target-ref>@<commit>` 与飞书版本）、`prd-digest.md`、`baseline.md`、`decisions.md`、`architecture.md`、`pre-impl-hazards.md`（按需）；拍板或硬契约变更先刷新对应文件再派下游；各角色仅回 ≤15 行摘要。
+> 2. **异构直调与只读禁写盘**：`/gpt` 角色直走 `run_gpt.sh`；Phase 2 盲出交卷前不贴留言板防泄题。所有 `--sandbox read-only` worker（如 `researcher`、`griller-gpt`、`reviewer-gpt`）**严禁直接写报告文件**，一律经 stdout / `result_file` 输出，由主控转存 `/tmp/p2d-<id>/baseline*.md`、`pre-impl-hazards.md` 等冻结文件。
+> 3. **全下游隔离**：`designer-agy` 锁定即 `kill`；Phase 3 `impl-writer`、Phase 4 双审与 Phase 5 `spec-writer` 一律**干净新开（禁 `fork` 脏历史）**，只读冻结总线。
+> 4. **人工闸门与主权**：Phase 1（`grilling`）、Phase 3（`design-doc-impl`）、Phase 5（`design-doc-spec`）须人工触发，Phase 4 实施稿落盘后自动触发；**改业务范围、资金底线、人工责任或架构选型的简化必交用户拍板**；短命 worker 用完即 `kill`，常驻阶段间 `waiting`，结项统一 `kill`。
 
 ## 轻重分级
 
@@ -42,7 +42,7 @@ metadata:
 
 ### Phase 0｜摸清现状与数据量级（只读）
 1. **建盘与锁基线**：标准/重型首步 `swarm(action="title")`；核清 `HEAD` vs 目标 `origin/<target-branch>` vs 关联未上线分支，将 `<target-ref>@<commit>` 锁定至 `STATE.md` 与 `baseline.md` 首行（全程按该 commit 实核）；存在 `docs/arch-rules/INDEX.md` 时按需加载命中域规则。长 PRD/多文档派短命 `intake` 落 `prd-digest.md` 后即 `kill`。
-2. **现状与定档**：派 `researcher`（`/gpt`）调研核心表/接口、调用方与线上量级，在 `baseline.md` 首部锁定 **《真实流量与风险锚点》**（日常/峰值单量与人工兜底边界），回报半页现状卡并**显式声明命中档位（轻量 / 标准 / 重型分卷）**。（*拍板后的全旁路/装配/框架版本定向排雷留到 Phase 2→3。*）
+2. **现状与定档**：派 `researcher`（`/gpt` 只读，禁直接写盘）调研核心表/接口、调用方与线上量级，主控将 stdout / `result_file` 转存 `baseline.md` 并在首部锁定 **《真实流量与风险锚点》**（日常/峰值单量与人工兜底边界），回报半页现状卡并**显式声明命中档位（轻量 / 标准 / 重型分卷）**。（*拍板后全旁路/装配/版本排雷留到 Phase 2→3。*）
 
 ### Phase 1｜对齐业务全景与底线边界（**人工触发，禁自动调用 `grilling`**）
 1. **停下提醒**：Phase 0 完毕后提醒用户按需调用 `/grill-me`，等待触发。
@@ -53,15 +53,15 @@ metadata:
 先退回第一性原理求最干净终态（优先 0 兼容债、不造无消费方抽象）；重型需求先定分卷边界。
 1. **争议模块盲出（按需，限 1～2 模块）**：同约束并行发 `/gpt`（`draft-gpt.md`，重一致性/并发/性能）与 `designer-agy`（`draft-agy.md`，重极简深模块与可维护性）盲出；明显分叉时至多 1 轮互评。
 2. **整链最小方案对照与删检**：融合后由 `designer-agy` 对最复杂 1～2 条主链并列对比「推荐方案 vs 仅守底线的最小可行方案」（持久状态、跨服务协调、业务让步），证明复杂度值得购买后**立即 `kill designer-agy`**。
-3. **呈交拍板与三道硬门禁**：呈交 ① 通俗《架构骨架导读》、②《新增重资产账单》（含最小方案对照）、③《关键技术决策拍板单》（`A（推荐）`/`B` + 收益代价），并确保通过：
+3. **呈交拍板与三道硬门禁**：呈交 ①《架构骨架导读》、②《新增重资产账单》（含最小方案对照）、③《关键技术决策拍板单》（`A（推荐）`/`B` + 收益代价），并过三门禁：
    - **门禁 A（目标分支实证）**：复用能力与内部行为按锁定 commit 实核源码，禁凭方法名猜。
    - **门禁 B（风险分级与账实底线）**：守住不算错钱、不改错状态、不撕裂第三方外部账实一致；极低概率异常优先「守底线 + 告警人工兜底」。
-   - **门禁 C（有罪推定删检与逆向回查）**：新增资产须证既有结构不可替代；删改字段/语义须反查下游读方与告警。
-4. **冻结 `architecture.md` + 定向排雷**：用户拍板后落盘 `architecture.md`（同步更新 `decisions.md` / `STATE.md`）。凡动老表/老索引、新建 App/共享依赖或关键中间件保障，进 Phase 3 前必派 `researcher` 对照 `design-doc-impl/references/high-risk-checks.md` 做一轮定向排雷，落极简硬雷清单 **`pre-impl-hazards.md`**（若推翻选型先回用户微调）。
+   - **门禁 C（删检、存量处置与放大核查）**：新增资产须证既有结构不可替代，删改字段/语义须反查下游读方与告警；**存量同域处置**：主干已有同功能/同域代码时，须在 `impl.md §2` 显式写明 `权威路径 / 原地演进 / 待删旧代码`，严禁双轨叠加；**批量/同步放大**：核查批处理与同步路径基数，禁止隐藏逐项 N+1 DB/RPC 往返。
+4. **冻结 `architecture.md` + 定向排雷**：拍板后落盘 `architecture.md`（同步刷新 `decisions.md` / `STATE.md`）。凡动老表/老索引、新建 App/共享依赖或关键中间件保障，进 Phase 3 前必派 `researcher`（只读输出由主控转存）对照 `design-doc-impl/references/high-risk-checks.md` 排雷，落 **`pre-impl-hazards.md`**（推翻选型先回用户微调）。
 
 ### Phase 3｜SSOT 纯契约实施方案（**人工触发，禁自动调用 `design-doc-impl`**）
-1. **停下提醒**：Phase 2 完毕后提醒用户按需调用 `/design-doc-impl <目标文档链接>`（重型分卷逐卷触发）。
-2. **干净隔离执行**：Swarm 模式**干净新开 `impl-writer`（严禁 `fork`）**，仅喂冻结总线（`prd-digest.md` + `baseline.md` + `pre-impl-hazards.md` + `decisions.md` + `architecture.md`），严格按 `design-doc-impl` 5 块纯契约框架落 `impl.md`（逐条消解 `pre-impl-hazards.md`、控制篇幅 ≤25–35 KB、跳过内置独立复核），写飞书回读，回报 ≤15 行摘要并 `waiting`（存在阻塞编码未核实项须标 `待拍板`）。
+1. **停下提醒**：Phase 2 完毕提醒用户按需调用 `/design-doc-impl <目标文档链接>`（重型分卷逐卷触发）。
+2. **干净隔离执行**：Swarm **干净新开 `impl-writer`（禁 `fork`）**，仅喂冻结总线（`prd-digest.md` + `baseline.md` + `pre-impl-hazards.md` + `decisions.md` + `architecture.md`），按 5 块纯契约框架落 `impl.md`（消解 `pre-impl-hazards.md`、≤25–35 KB、跳过内置复核），写飞书回读，回 ≤15 行摘要并 `waiting`（阻塞编码未核实项标 `待拍板`）。
 
 ### Phase 4｜异构双审、分类路由、复杂度熔断与封板（**实施稿落盘后自动触发**）
 1. **R1 异构双审（聚焦硬契约、DB 与并发不变量）**：并行派发全新 `/gpt`（`reviewer-gpt`，标准/重型默认 `--effort high`）与干净新开 Swarm worker（`reviewer-agy`，严禁 `fork`；无 Swarm 走 `/agy`），均读 `baseline.md` + `pre-impl-hazards.md` + `decisions.md` + `impl.md`（`reviewer-agy` 另读 `prd-digest.md` + `architecture.md`；分卷 B 另读 `part-a/impl.md`）：
