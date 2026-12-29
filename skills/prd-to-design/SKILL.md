@@ -1,6 +1,6 @@
 ---
 name: prd-to-design
-description: "需求澄清到技术方案端到端多 Agent 编排 SOP（轻 harness、重模型）：作为 `/orchestrator` 的前半段，在只读仓库前提下串联主控、`intake`、`researcher`、`griller-gpt`、`designer-agy`、`impl-writer`、`reviewer-gpt` + `reviewer-agy` 与 `spec-writer`，结合 `/tmp/p2d-<id>/` 冻结文件总线与轻/标准/重型分卷机制，端到端交付第一性原理、纯契约可编码 SSOT 与下游评审稿。用户丢入 PRD、会议纪要并希望系统澄清需求边界、产出高质量实施方案与评审稿时使用。"
+description: "需求澄清到技术方案端到端多 Agent 编排 SOP（轻 harness、重模型）：作为 `/orchestrator` 的前半段，在只读仓库前提下串联主控、`intake`、`researcher`、`griller-gpt`、三极正交设计切磋（`designer-agy-min` / `designer-agy-arch` / `designer-gpt-rigor`）、`impl-writer`、`reviewer-gpt` + `reviewer-agy` 与 `spec-writer`，结合 `/tmp/p2d-<id>/` 冻结文件总线与轻/标准/重型分卷机制，端到端交付第一性原理、纯契约可编码 SSOT 与下游评审稿。用户丢入 PRD、会议纪要并希望系统澄清需求边界、产出高质量实施方案与评审稿时使用。"
 argument-hint: "[PRD链接/文档] [会议纪要/逐字稿] [目标分支/备注]"
 metadata:
   author: zsy
@@ -19,15 +19,17 @@ metadata:
 | **`intake`（按需）** | Swarm 干净 worker / 子 Agent | 长 PRD/多文档摸底落 `prd-digest.md`（保留删除线与变更口径），回 ≤15 行速览，**用完即 `kill`** |
 | **`researcher`** | `/gpt`（直调 `run_gpt.sh`） | Phase 0 现状/量级摸底 + Phase 2→3 定向排雷 + 随叫随派；stdout / `result_file` 输出，由主控转存 `baseline.md` / `pre-impl-hazards.md` |
 | **`griller-gpt`** | `/gpt`（独立只读） | Phase 1 触发 `grilling` 后并行建设计树挖资金/状态/并发/存量盲区（stdout 由主控存 `grill-gpt.md`），随拍板 `--resume` |
-| **`designer-agy`** | Swarm 短命 worker（无则 `/agy`） | Phase 2 争议模块盲出（`draft-agy.md`）、1 轮互评与**整链最小方案对照**；**锁定即 `kill`，禁复用进 Phase 4** |
+| **`designer-agy-min`** | Swarm 短命 worker（无则 `/agy --mode plan`） | Phase 2 **极简减法派**：仅守底线的 0 冗余资产、最小状态面方案与 1 轮定点攻防（直接承担原“最小方案对照”基线）；**锁定即 `kill`，禁复用进 Phase 3/4** |
+| **`designer-agy-arch`** | Swarm 短命 worker（无则 `/agy --mode plan`，可选异构模型） | Phase 2 **领域深模块派**：高内聚边界、存量同域收口（权威路径/待删旧代码）、零历史兼容债与 1 轮定点攻防；**锁定即 `kill`，禁复用进 Phase 3/4** |
+| **`designer-gpt-rigor`** | `/gpt`（`run_gpt.sh --sandbox read-only --effort high`） | Phase 2 **一致性与风控派**：并发交错、资金/状态机底线、DB 索引/执行计划、MQ 幂等补偿与 N+1 放大，R1 盲出 + R2 定点攻防（stdout 由主控转存） |
 | **`impl-writer`** | Swarm **干净新开（禁 `fork`）** | Phase 3 仅读冻结总线落 5 块纯契约 `impl.md`、自查、写飞书回读（跳过内置复核）；Phase 4 改稿（大改/熔断换干净实例），结项 `kill` |
 | **`reviewer-gpt` + `reviewer-agy`** | `/gpt` 干净新开（R1/契约大改 R2 默认 `--effort high`）+ Swarm 干净新开（**禁 `fork`**；无则 `/agy`） | Phase 4 **干净上下文异构双审**：聚焦外部契约、DB/索引、并发/事务不变量与依赖装配（详报存 `review-*.md`），结项 `kill` |
 | **`spec-writer`** | Swarm 干净新开（**禁 `fork`**）/ 子 Agent | Phase 5 按封板 SSOT（记 `revision_id`）生成评审稿，交付后 `waiting` 供重渲，结项 `kill` |
 
 > **四条硬红线**：
 > 1. **冻结文件总线**：标准/重型支持 `swarm` 时，Phase 0 首步 `swarm(action="title")`（worker 一律 `workspace: "inherit"` 只读）。固定在 `/tmp/p2d-<id>/` 维护：`STATE.md`（≤25 行、锁 `<target-ref>@<commit>` 与飞书版本）、`prd-digest.md`、`baseline.md`、`decisions.md`、`architecture.md`、`pre-impl-hazards.md`（按需）；拍板或硬契约变更先刷新对应文件再派下游；各角色仅回 ≤15 行摘要。
-> 2. **异构直调与只读禁写盘**：`/gpt` 角色直走 `run_gpt.sh`；Phase 2 盲出交卷前不贴留言板防泄题。所有 `--sandbox read-only` worker（如 `researcher`、`griller-gpt`、`reviewer-gpt`）**严禁直接写报告文件**，一律经 stdout / `result_file` 输出，由主控转存 `/tmp/p2d-<id>/baseline*.md`、`pre-impl-hazards.md` 等冻结文件。
-> 3. **全下游隔离**：`designer-agy` 锁定即 `kill`；Phase 3 `impl-writer`、Phase 4 双审与 Phase 5 `spec-writer` 一律**干净新开（禁 `fork` 脏历史）**，只读冻结总线。
+> 2. **异构直调与只读禁写盘**：`/gpt` 角色直走 `run_gpt.sh`；Phase 2 三方盲出交卷前**绝不贴留言板防锚定泄题**。所有 `--sandbox read-only` worker（如 `researcher`、`griller-gpt`、`designer-gpt-rigor`、`reviewer-gpt`）**严禁直接写报告文件**，一律经 stdout / `result_file` 输出，由主控转存 `/tmp/p2d-<id>/baseline*.md`、`draft-gpt-rigor.md`、`critique-gpt-rigor.md`、`pre-impl-hazards.md` 等冻结文件。
+> 3. **全下游隔离**：`designer-agy-min` 与 `designer-agy-arch` 锁定即 `kill`；Phase 3 `impl-writer`、Phase 4 双审与 Phase 5 `spec-writer` 一律**干净新开（禁 `fork` 脏历史）**，只读冻结总线。
 > 4. **人工闸门与主权**：Phase 1（`grilling`）、Phase 3（`design-doc-impl`）、Phase 5（`design-doc-spec`）须人工触发，Phase 4 实施稿落盘后自动触发；**改业务范围、资金底线、人工责任或架构选型的简化必交用户拍板**；短命 worker 用完即 `kill`，常驻阶段间 `waiting`，结项统一 `kill`。
 
 ## 轻重分级
@@ -49,11 +51,18 @@ metadata:
 2. **双引擎澄清**：触发后后台派发 `griller-gpt`（传 `prd-digest.md` + `baseline.md`），主控当轮同步走 1 个具象角色 Before → After 全景并抛首轮边界题；`griller-gpt` 交卷后去重并将净新增盲区标 `[GPT 补充]` 并入下轮 frontier，随拍板 `--resume`。
 3. **提问纪律与冻结 `decisions.md`**：每轮抛整个 frontier（≤3～5 题），**单题只锁 1 个决策点**；可查事实外派 `researcher`；**纯文本输出问题与拍板单，严禁 `ask_question` 弹窗**。收敛后落盘 **`decisions.md`** 并输出 ≤10 行 **《拍板总账》**（标 `[已明示]` / `[沿用默认推荐]` / `[待产品确认]`）；用户修正总账后须刷新并等确认再进 Phase 2，确认后按授权回写 PRD 末章。
 
-### Phase 2｜架构骨架、最小方案对照、拍板与定向排雷（`codebase-design` + `/gpt` + `designer-agy`）
-先退回第一性原理求最干净终态（优先 0 兼容债、不造无消费方抽象）；重型需求先定分卷边界。
-1. **争议模块盲出（按需，限 1～2 模块）**：同约束并行发 `/gpt`（`draft-gpt.md`，重一致性/并发/性能）与 `designer-agy`（`draft-agy.md`，重极简深模块与可维护性）盲出；明显分叉时至多 1 轮互评。
-2. **整链最小方案对照与删检**：融合后由 `designer-agy` 对最复杂 1～2 条主链并列对比「推荐方案 vs 仅守底线的最小可行方案」（持久状态、跨服务协调、业务让步），证明复杂度值得购买后**立即 `kill designer-agy`**。
-3. **呈交拍板与三道硬门禁**：呈交 ①《架构骨架导读》、②《新增重资产账单》（含最小方案对照）、③《关键技术决策拍板单》（`A（推荐）`/`B`/`C`…，按真实可行路线如实列出、不强凑二选一 + 收益代价），并过三门禁：
+### Phase 2｜核心架构三极切磋、反缝合收敛、拍板与定向排雷（`codebase-design` + 2 AGY + 1 GPT `high`）
+先退回第一性原理求最干净终态（优先 0 兼容债、不造无消费方抽象）；重型需求先定分卷边界。范围聚焦**核心架构与关键主链**（不浪费在常规 CRUD/配表细节；轻量快车道跳过三方切磋）。
+1. **R1｜三极正交盲出（3 路并行，交卷前禁互看防泄题）**：同读冻结总线（`prd-digest.md` + `baseline.md` + `decisions.md`），绑定互不重叠的目标函数各交一份精简结构化草案（参考 `≤120` 行，禁写代码配方）：
+   - `designer-agy-min`（`draft-agy-min.md`，极简减法派）：不加多余新表/新中间件/新状态机，靠既有结构 + 告警人工兜底守底线（直接作为最小可行基线）；
+   - `designer-agy-arch`（`draft-agy-arch.md`，领域深模块派）：高内聚边界、存量同域收口（权威路径/待删旧代码）、合理扩展点与零兼容债；
+   - `designer-gpt-rigor`（`draft-gpt-rigor.md`，一致性与风控派，`--effort high`）：资金/权益/状态机并发交错、DB 索引与执行计划、MQ 乱序幂等补偿与批量 N+1 放大。
+   每份草案须包含：核心骨架、新增重资产账单、核心不变量保障、存量处置，以及**「本方案主动放弃/妥协了什么」**。
+2. **R2｜1 轮定点攻防（3 路并行，封顶 1 轮；无实质分叉可直接跳过）**：主控将三份草案交叉发给三方（`designer-gpt-rigor` 保持 `--effort high`，可 `--resume`；stdout 由主控转存 `critique-*.md`），每份精简回答 3 件事（参考 `≤60` 行，禁重写第 4 份长方案、禁凑数）：
+   - **致命挑战（Attack）**：指出另外两份最危险的 1~2 个硬伤（附源码锚点或反例路径，禁空泛批评）；
+   - **真金吸收（Adopt）**：哪 1~2 个具体设计明显优于自己、值得吸收；
+   - **拒绝缝合（Reject）**：哪些复杂建议 ROI 为负、属于过度防御，坚决不该加。
+3. **主控反缝合融合（严禁 2:1 投票）、拍板与三道硬门禁**：以 `designer-agy-min` 为复杂度基线做**加法审计**——仅当 `designer-gpt-rigor` 实证底线破洞（算错钱/改错状态/并发打穿）的刚性保障，或 `designer-agy-arch` 证明长期 ROI 为正的边界收口才允许加；无法自动收敛的路线分歧原样保留交用户决断。完成后**立即 `kill designer-agy-min` 与 `designer-agy-arch`**，呈交 ①《架构骨架导读》、②《新增重资产账单》（对照最小方案基线）、③《关键技术决策拍板单》（`A（推荐）`/`B`/`C`…，按真实可行路线如实列出、不强凑二选一 + 收益代价），并过三门禁：
    - **门禁 A（目标分支实证）**：复用能力与内部行为按锁定 commit 实核源码，禁凭方法名猜。
    - **门禁 B（风险分级与账实底线）**：守住不算错钱、不改错状态、不撕裂第三方外部账实一致；极低概率异常优先「守底线 + 告警人工兜底」。
    - **门禁 C（删检、存量处置与放大核查）**：新增资产须证既有结构不可替代，删改字段/语义须反查下游读方与告警；**存量同域处置**：主干已有同功能/同域代码时，须在 `impl.md §2` 显式写明 `权威路径 / 原地演进 / 待删旧代码`，严禁双轨叠加；**批量/同步放大**：核查批处理与同步路径基数，禁止隐藏逐项 N+1 DB/RPC 往返。
