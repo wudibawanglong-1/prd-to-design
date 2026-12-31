@@ -17,18 +17,18 @@ metadata:
 |---|---|---|
 | **主控** | 当前会话 | 串联阶段、澄清拍板、ROI/熔断裁决、维护 `/tmp/p2d-<id>/STATE.md` 与 `@worker` 路由（不亲读大段原文/PNG） |
 | **`intake`（按需）** | Swarm 干净 worker / 子 Agent | 长 PRD/多文档摸底落 `prd-digest.md`（保留删除线与变更口径），回 ≤15 行速览，**用完即 `kill`** |
-| **`researcher`** | `/gpt`（直调 `run_gpt.sh`） | Phase 0 现状/量级摸底 + Phase 2→3 定向排雷 + 随叫随派；stdout / `result_file` 输出，由主控转存 `baseline.md` / `pre-impl-hazards.md` |
-| **`griller-gpt`** | `/gpt`（独立只读） | Phase 1 触发 `grilling` 后并行建设计树挖资金/状态/并发/存量盲区（stdout 由主控存 `grill-gpt.md`），随拍板 `--resume` |
+| **`researcher`** | `/gpt`（直调 `run_gpt.sh`） | Phase 0 现状/量级摸底 + Phase 2→3 定向排雷 + 随叫随派；`--save-result` 直落 `baseline.md` / `pre-impl-hazards.md` |
+| **`griller-gpt`** | `/gpt`（独立只读） | Phase 1 触发 `grilling` 后并行建设计树挖资金/状态/并发/存量盲区（`--save-result` 落 `grill-gpt.md`），随拍板 `--resume` |
 | **`designer-agy-min`** | Swarm 短命 worker（无则 `/agy --mode plan`） | Phase 2 **极简减法派**：仅守底线的 0 冗余资产、最小状态面方案与 1 轮定点攻防（直接承担原“最小方案对照”基线）；**锁定即 `kill`，禁复用进 Phase 3/4** |
 | **`designer-agy-arch`** | Swarm 短命 worker（无则 `/agy --mode plan`，可选异构模型） | Phase 2 **领域深模块派**：高内聚边界、存量同域收口（权威路径/待删旧代码）、零历史兼容债与 1 轮定点攻防；**锁定即 `kill`，禁复用进 Phase 3/4** |
-| **`designer-gpt-rigor`** | `/gpt`（`run_gpt.sh --sandbox read-only --effort high`） | Phase 2 **一致性与风控派**：并发交错、资金/状态机底线、DB 索引/执行计划、MQ 幂等补偿与 N+1 放大，R1 盲出 + R2 定点攻防（stdout 由主控转存） |
+| **`designer-gpt-rigor`** | `/gpt`（`run_gpt.sh --sandbox read-only --effort high`） | Phase 2 **一致性与风控派**：并发交错、资金/状态机底线、DB 索引/执行计划、MQ 幂等补偿与 N+1 放大，R1 盲出 + R2 定点攻防（`--save-result` 落盘） |
 | **`impl-writer`** | Swarm **干净新开（禁 `fork`）** | Phase 3 仅读冻结总线落 5 块纯契约 `impl.md`、自查、写飞书回读（跳过内置复核）；Phase 4 改稿（大改/熔断换干净实例），结项 `kill` |
 | **`reviewer-gpt` + `reviewer-agy`** | `/gpt` 干净新开（R1/契约大改 R2 默认 `--effort high`）+ Swarm 干净新开（**禁 `fork`**；无则 `/agy`） | Phase 4 **干净上下文异构双审**：聚焦外部契约、DB/索引、并发/事务不变量与依赖装配（详报存 `review-*.md`），结项 `kill` |
 | **`spec-writer`** | Swarm 干净新开（**禁 `fork`**）/ 子 Agent | Phase 5 按封板 SSOT（记 `revision_id`）生成评审稿，交付后 `waiting` 供重渲，结项 `kill` |
 
 > **四条硬红线**：
 > 1. **冻结文件总线**：标准/重型支持 `swarm` 时，Phase 0 首步 `swarm(action="title")`（worker 一律 `workspace: "inherit"` 只读）。固定在 `/tmp/p2d-<id>/` 维护：`STATE.md`（≤25 行、锁 `<target-ref>@<commit>` 与飞书版本）、`prd-digest.md`、`baseline.md`、`decisions.md`、`architecture.md`、`pre-impl-hazards.md`（按需）；拍板或硬契约变更先刷新对应文件再派下游；各角色仅回 ≤15 行摘要。
-> 2. **异构直调与只读禁写盘**：`/gpt` 角色直走 `run_gpt.sh`；Phase 2 三方盲出交卷前**绝不贴留言板防锚定泄题**。所有 `--sandbox read-only` worker（如 `researcher`、`griller-gpt`、`designer-gpt-rigor`、`reviewer-gpt`）**严禁直接写报告文件**，一律经 stdout / `result_file` 输出，由主控转存 `/tmp/p2d-<id>/baseline*.md`、`draft-gpt-rigor.md`、`critique-gpt-rigor.md`、`pre-impl-hazards.md` 等冻结文件。
+> 2. **异构直调与只读禁写盘**：`/gpt` 角色直走 `run_gpt.sh`；Phase 2 三方盲出交卷前**绝不贴留言板防锚定泄题**。所有 `--sandbox read-only` worker **严禁自行写盘**，统一通过 `run_gpt.sh --save-result <冻结文件路径>` 由外层脚本在成功非空时原子落盘。
 > 3. **全下游隔离**：`designer-agy-min` 与 `designer-agy-arch` 锁定即 `kill`；Phase 3 `impl-writer`、Phase 4 双审与 Phase 5 `spec-writer` 一律**干净新开（禁 `fork` 脏历史）**，只读冻结总线。
 > 4. **人工闸门与主权**：Phase 1（`grilling`）、Phase 3（`design-doc-impl`）、Phase 5（`design-doc-spec`）须人工触发，Phase 4 实施稿落盘后自动触发；**改业务范围、资金底线、人工责任或架构选型的简化必交用户拍板**；短命 worker 用完即 `kill`，常驻阶段间 `waiting`，结项统一 `kill`。
 
@@ -44,7 +44,7 @@ metadata:
 
 ### Phase 0｜摸清现状与数据量级（只读）
 1. **建盘与锁基线**：标准/重型首步 `swarm(action="title")`；核清 `HEAD` vs 目标 `origin/<target-branch>` vs 关联未上线分支，将 `<target-ref>@<commit>` 锁定至 `STATE.md` 与 `baseline.md` 首行（全程按该 commit 实核）；存在 `docs/arch-rules/INDEX.md` 时按需加载命中域规则。长 PRD/多文档派短命 `intake` 落 `prd-digest.md` 后即 `kill`。
-2. **现状与定档**：派 `researcher`（`/gpt` 只读，禁直接写盘）调研核心表/接口、调用方与线上量级，主控将 stdout / `result_file` 转存 `baseline.md` 并在首部锁定 **《真实流量与风险锚点》**（日常/峰值单量与人工兜底边界），回报半页现状卡并**显式声明命中档位（轻量 / 标准 / 重型分卷）**。（*拍板后全旁路/装配/版本排雷留到 Phase 2→3。*）
+2. **现状与定档**：派 `researcher`（`/gpt` 只读，`--save-result /tmp/p2d-<id>/baseline.md`）调研核心表/接口、调用方与线上量级，在首部锁定 **《真实流量与风险锚点》**（日常/峰值单量与人工兜底边界），回报半页现状卡并**显式声明命中档位（轻量 / 标准 / 重型分卷）**。（*拍板后全旁路/装配/版本排雷留到 Phase 2→3。*）
 
 ### Phase 1｜对齐业务全景与底线边界（**人工触发，禁自动调用 `grilling`**）
 1. **停下提醒**：Phase 0 完毕后提醒用户按需调用 `/grill-me`，等待触发。
@@ -58,7 +58,7 @@ metadata:
    - `designer-agy-arch`（`draft-agy-arch.md`，领域深模块派）：高内聚边界、存量同域收口（权威路径/待删旧代码）、合理扩展点与零兼容债；
    - `designer-gpt-rigor`（`draft-gpt-rigor.md`，一致性与风控派，`--effort high`）：资金/权益/状态机并发交错、DB 索引与执行计划、MQ 乱序幂等补偿与批量 N+1 放大。
    每份草案须包含：核心骨架、新增重资产账单、核心不变量保障、存量处置，以及**「本方案主动放弃/妥协了什么」**。
-2. **R2｜1 轮定点攻防（3 路并行，无实质分叉可直接跳过）**：主控将三份草案交叉发给三方（`designer-gpt-rigor` 保持 `--effort high`，可 `--resume`；stdout 由主控转存 `critique-*.md`），每份精简回答 3 件事（禁重写第 4 份长方案、禁凑数）：
+2. **R2｜1 轮定点攻防（3 路并行，无实质分叉可直接跳过）**：主控将三份草案交叉发给三方（`designer-gpt-rigor` 保持 `--effort high`，可 `--resume` + `--save-result` 落 `critique-*.md`），每份精简回答 3 件事（禁重写第 4 份长方案、禁凑数）：
    - **致命挑战（Attack）**：指出另外两份最危险的硬伤（附源码锚点或反例路径，无则写无）；
    - **真金吸收（Adopt）**：哪项具体设计明显优于自己、值得吸收（无则写无）；
    - **拒绝缝合（Reject）**：哪些复杂建议 ROI 为负、属于过度防御，坚决不该加。
@@ -66,7 +66,7 @@ metadata:
    - **门禁 A（目标分支实证）**：复用能力与内部行为按锁定 commit 实核源码，禁凭方法名猜。
    - **门禁 B（风险分级与账实底线）**：守住不算错钱、不改错状态、不撕裂第三方外部账实一致；极低概率异常优先「守底线 + 告警人工兜底」。
    - **门禁 C（删检、存量处置与放大核查）**：新增资产须证既有结构不可替代，删改字段/语义须反查下游读方与告警；**存量同域处置**：主干已有同功能/同域代码时，须在 `impl.md §2` 显式写明 `权威路径 / 原地演进 / 待删旧代码`，严禁双轨叠加；**批量/同步放大**：核查批处理与同步路径基数，禁止隐藏逐项 N+1 DB/RPC 往返。
-4. **冻结 `architecture.md` + 定向排雷**：拍板后落盘 `architecture.md`（同步刷新 `decisions.md` / `STATE.md`）。凡动老表/老索引、新建 App/共享依赖或关键中间件保障，进 Phase 3 前必派 `researcher`（只读输出由主控转存）对照 `design-doc-impl/references/high-risk-checks.md` 排雷，落 **`pre-impl-hazards.md`**（推翻选型先回用户微调）。
+4. **冻结 `architecture.md` + 定向排雷**：拍板后落盘 `architecture.md`（同步刷新 `decisions.md` / `STATE.md`）。凡动老表/老索引、新建 App/共享依赖或关键中间件保障，进 Phase 3 前必派 `researcher`（`--save-result /tmp/p2d-<id>/pre-impl-hazards.md`）对照 `design-doc-impl/references/high-risk-checks.md` 排雷（推翻选型先回用户微调）。
 
 ### Phase 3｜SSOT 纯契约实施方案（**人工触发，禁自动调用 `design-doc-impl`**）
 1. **停下提醒**：Phase 2 完毕提醒用户按需调用 `/design-doc-impl <目标文档链接>`（重型分卷逐卷触发）。
@@ -91,4 +91,4 @@ metadata:
 ### Phase 5｜下游评审稿与结项清场（**人工触发，禁自动调用 `design-doc-spec`**）
 1. **停下提醒**：Phase 4 达封板红线后提醒用户按需调用 `/design-doc-spec <目标评审稿链接>`（或直接回复“结项”进编码交接）。
 2. **干净外派与联动**：干净新开 `spec-writer`（严禁 `fork`），传封板 SSOT（含最新 `revision_id`）+ PRD + 目标链接 + 评审重点，交付并保留 `.excalidraw.json` 至 `/tmp/p2d-<id>/diagrams/`。打磨期仅改措辞/配图直接 `@spec-writer`；**若改已封板硬契约，先同步刷新 `decisions.md` 与 SSOT（`@impl-writer`）并极窄复验，再刷新评审稿**。
-3. **结项交付**：给出可直接粘贴到 `/orchestrator` 的编码交接摘要（实施稿链接与 `revision_id`、锁定 commit、核心范围与分卷顺序）；用户确认结项后一次性 `kill` 全部常驻 worker 并按需清理 `/tmp/p2d-<id>/`。
+3. **结项交付**：给出可直接粘贴到 `/orchestrator` 的编码交接摘要（实施稿链接与 `revision_id`、锁定 commit、核心范围与分卷顺序；若在 `/flow new` 托管下需要自动开窗交付，可复用 `~/.agents/skills/flow/scripts/handoff_window.py`）；用户确认结项后一次性 `kill` 全部常驻 worker 并按需清理 `/tmp/p2d-<id>/`。
